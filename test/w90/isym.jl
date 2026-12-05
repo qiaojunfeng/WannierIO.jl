@@ -171,3 +171,42 @@ end
     @test_throws ErrorException read_isym_raw(IOBuffer(isym_text("1 1\n1 1 1.0 0.0\n1 1\n1 1 1.0 0.0")))
     @test_throws ErrorException read_isym_raw(IOBuffer(isym_text("3 1\n1 1 1.0 0.0\n1 1\n1 1 1.0 0.0")))
 end
+
+@testitem "write isym round trip" begin
+    using LazyArtifacts
+    isym = read_isym(artifact"Si2_hse/Si2.isym")
+    path = tempname()
+    write_isym(path, isym)
+    back = read_isym(path)
+    @test back.n_symops == isym.n_symops && back.spinors == isym.spinors
+    @test back.n_bands == isym.n_bands && back.n_wann == isym.n_wann
+    @test back.kpoints_ibz ≈ isym.kpoints_ibz
+    for (a, b) in zip(back.symops, isym.symops)
+        @test a.W == b.W && a.Wk == b.Wk
+        @test a.v ≈ b.v atol = 1.0e-12
+        @test a.time_reversal == b.time_reversal && a.ig == b.ig && a.ig_inv == b.ig_inv
+        @test strip(a.comment) == strip(b.comment)
+    end
+    @test all(a.ik_ibz == b.ik_ibz && a.ig == b.ig && a.d ≈ b.d for (a, b) in zip(back.littlegroup_reps, isym.littlegroup_reps))
+    @test all(a.D ≈ b.D for (a, b) in zip(back.orbital_reps, isym.orbital_reps))
+    # the raw layer writes what it read
+    raw = read_isym_raw(artifact"Si2_hse/Si2.isym")
+    write_isym(path, raw)
+    again = read_isym_raw(path)
+    @test all(a.s == b.s && a.ft ≈ b.ft && a.invs == b.invs for (a, b) in zip(again.symops, raw.symops))
+    @test all(a.D ≈ b.D for (a, b) in zip(again.repmat_wann, raw.repmat_wann))
+end
+
+@testitem "write isym with spinors" begin
+    op = WannierIO.RawSymOp("identity", [1 0 0; 0 1 0; 0 0 1], [0.0, 0.0, 0.0], false, ComplexF64[1 0; 0 1], 1, 1)
+    d = ComplexF64[0 1im; -1im 0]
+    raw = WannierIO.RawIsym(
+        "spinor", 1, true, [op], 1, [WannierIO.Vec3(0.0, 0.25, 0.5)], 2,
+        [WannierIO.LittleGroupRep(1, 1, d)], 2, [WannierIO.OrbitalRep(d)],
+    )
+    io = IOBuffer()
+    write_isym(io, raw)
+    back = read_isym_raw(IOBuffer(String(take!(io))))
+    @test back.spinors && back.symops[1].u == op.u && back.kpoints_ibz == raw.kpoints_ibz
+    @test back.repmat_band[1].d == d && back.repmat_wann[1].D == d
+end
