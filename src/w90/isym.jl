@@ -1,4 +1,4 @@
-export read_isym, read_isym_raw
+export read_isym, read_isym_raw, write_isym
 
 # The `prefix.isym` file is written by Quantum ESPRESSO's pw2wannier90.x
 # (`compute_mmn_ibz`, activated by `irr_bz = .true.`). Its symmetry data are
@@ -471,3 +471,103 @@ Equivalent to `Isym(read_isym_raw(filename))`; see
 conventions of the returned struct.
 """
 read_isym(io_or_filename) = Isym(read_isym_raw(io_or_filename))
+
+"""
+    $(SIGNATURES)
+
+Convert a [`SymOp`](@ref) (standard Seitz convention) back to a
+[`RawSymOp`](@ref) (QE convention), the inverse of [`SymOp(::RawSymOp)`](@ref):
+`s = Wk` and `ft = inv(W) v`.
+"""
+function RawSymOp(op::SymOp)
+    ft = Vec3{Float64}(Matrix{Float64}(op.W) \ Vector{Float64}(op.v))
+    return RawSymOp(op.comment, op.Wk, ft, op.time_reversal, op.u, op.ig, op.ig_inv)
+end
+
+"""
+    $(SIGNATURES)
+
+Convert an [`Isym`](@ref) (standard Seitz convention) back to a
+[`RawIsym`](@ref) (file/QE conventions), the inverse of
+[`Isym(::RawIsym)`](@ref): the operations by [`RawSymOp(::SymOp)`](@ref),
+and the orbital entry of each operation is again the matrix of its inverse
+(`D^†`, or `D^T` for an antiunitary operation).
+"""
+function RawIsym(isym::Isym)
+    repmat_wann = map(isym.symops, isym.orbital_reps) do op, rep
+        OrbitalRep(Matrix(op.time_reversal ? transpose(rep.D) : adjoint(rep.D)))
+    end
+    return RawIsym(
+        isym.header, isym.n_symops, isym.spinors, RawSymOp.(isym.symops), isym.n_kpts_ibz,
+        isym.kpoints_ibz, isym.n_bands, isym.littlegroup_reps, isym.n_wann, repmat_wann,
+    )
+end
+
+"""
+    write_isym(file, isym::Isym)
+    write_isym(file, raw::RawIsym)
+
+Write a `prefix.isym` file in the layout of pw2wannier90.x, which
+[`read_isym`](@ref) reads back: an [`Isym`](@ref) is converted to the file
+conventions by [`RawIsym(::Isym)`](@ref) first. The matrices are written
+with 16 decimals, and only their nonzero elements, as pw2wannier90 does.
+
+# Arguments
+- `file`: the file name, or an `IO`.
+"""
+function write_isym end
+
+write_isym(file, isym::Isym) = write_isym(file, RawIsym(isym))
+
+function write_isym(filename::AbstractString, raw::RawIsym)
+    return open(filename, "w") do io
+        write_isym(io, raw)
+    end
+end
+
+function write_isym(io::IO, raw::RawIsym)
+    length(raw.symops) == raw.n_symops == length(raw.repmat_wann) ||
+        throw(DimensionMismatch("n_symops does not match the operations and orbital representations"))
+    length(raw.kpoints_ibz) == raw.n_kpts_ibz ||
+        throw(DimensionMismatch("n_kpts_ibz does not match the kpoints"))
+    println(io, " ", raw.header)
+    @printf(io, "%12d%12d\n", raw.n_symops, raw.spinors)
+    for op in raw.symops
+        println(io, " ", op.comment)
+        for i in 1:3
+            @printf(io, "%10d%10d%10d\n", op.s[i, 1], op.s[i, 2], op.s[i, 3])
+        end
+        @printf(io, "%24.16f%24.16f%24.16f\n", op.ft...)
+        @printf(io, "%12d\n", op.t_rev)
+        if raw.spinors
+            for i in 1:2, j in 1:2
+                @printf(io, "%24.16f%24.16f\n", real(op.u[i, j]), imag(op.u[i, j]))
+            end
+        end
+        @printf(io, "%12d\n", op.invs)
+    end
+    println(io)
+    println(io, " K points")
+    @printf(io, "%12d\n", raw.n_kpts_ibz)
+    for k in raw.kpoints_ibz
+        @printf(io, "%24.16f%24.16f%24.16f\n", k...)
+    end
+    println(io)
+    println(io, " Representation matrix of G_k")
+    @printf(io, "%12d%12d\n", raw.n_bands, length(raw.repmat_band))
+    write_matrix(D) = for n in axes(D, 2), m in axes(D, 1)
+        iszero(D[m, n]) || @printf(io, "%10d%10d%24.16e%24.16e\n", m, n, real(D[m, n]), imag(D[m, n]))
+    end
+    for rep in raw.repmat_band
+        @printf(io, "%10d%10d%10d\n", rep.ik_ibz, rep.ig, count(!iszero, rep.d))
+        write_matrix(rep.d)
+    end
+    println(io)
+    println(io, " Rotation matrix of Wannier functions")
+    @printf(io, "%12d\n", raw.n_wann)
+    for (ig, rep) in enumerate(raw.repmat_wann)
+        @printf(io, "%10d%10d\n", ig, count(!iszero, rep.D))
+        write_matrix(rep.D)
+    end
+    return nothing
+end
