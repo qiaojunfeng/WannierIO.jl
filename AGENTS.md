@@ -16,6 +16,24 @@
 - If you change docs content or public APIs, also verify the docs build with `julia --project=docs docs/make.jl`.
 - In tests, call non-exported APIs with module qualification, for example `WannierIO.write_HH_R_dat(...)`.
 
+## Test data
+- Tests read their input files from
+  [WannierDatasets](https://huggingface.co/datasets/atomology/WannierDatasets),
+  as the lazy artifacts of `test/Artifacts.toml` (`artifact"Si2_valence/Si2_valence.amn"`
+  with `using LazyArtifacts`). Do not bundle data files in this repository; a
+  few lines written inside the test, or a synthetic array, are fine.
+- A reader or writer for a new file format gets a dataset with a real file
+  there first, then its test. The `AGENTS.md` of that repository says what a
+  dataset ships, how to make one and how a release is uploaded.
+- A download URL names a commit of the `artifacts` branch of that repository,
+  `…/resolve/<commit>/<name>.tar.gz`, never the branch: a URL through the
+  branch would serve another tarball after the next dataset release and fail
+  the hash check.
+- WannierIO.jl and Wannier.jl bind the same version of a dataset: when a
+  binding changes here, change it in `Artifacts.toml` of Wannier.jl too.
+- To test against a local checkout of the datasets, enable the
+  `artifact_str` override at the top of `test/runtests.jl`.
+
 ## Code Style
 - Use 4 spaces for indentation.
 - Keep implementations small and type-stable where practical.
