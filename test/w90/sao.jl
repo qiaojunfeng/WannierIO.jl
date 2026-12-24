@@ -8,3 +8,21 @@
     S[1, 2, 1] += im
     @test_throws ArgumentError write_sao(IOBuffer(), S)
 end
+
+@testitem "atomic overlaps of an IBZ run" begin
+    using LazyArtifacts, LinearAlgebra
+    # InP: 23 projectors at the 29 irreducible kpoints of the 8 x 8 x 8 mesh
+    sao = read_sao(artifact"InP/InP.isao")
+    S = sao.S
+    @test size(S) == (23, 23, 29)
+    @test startswith(sao.header, "Created on")
+    # a Gram matrix at every kpoint: Hermitian and positive definite
+    @test all(S[:, :, ik] ≈ S[:, :, ik]' for ik in axes(S, 3))
+    @test all(eigmin(Hermitian(S[:, :, ik])) > 0 for ik in axes(S, 3))
+    # the projectors are not orthonormal: neighbouring atoms overlap
+    @test maximum(abs, S[:, :, 1] - I) > 0.5
+
+    tmpfile = tempname(; cleanup = true)
+    write_sao(tmpfile, S; header = sao.header)
+    @test read_sao(tmpfile).S ≈ S
+end

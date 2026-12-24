@@ -133,3 +133,19 @@ lazy = true
     [[Si2.download]]
     sha256 = "55d0f070e4f253d2f384b9d6e350dc1acd8caad689ca256bc9c539e613538ce7"
     url = "https://huggingface.co/datasets/atomology/WannierDatasets/resolve/artifacts/Si2.tar.gz"
+
+[GaAs_soc]
+git-tree-sha1 = "708ccd01763c12b4b06fba03d20a14fa7a891eb5"
+lazy = true
+
+    [[GaAs_soc.download]]
+    sha256 = "d51c576aff3e643dd69e2ffa4ad05beb6acef7a86ae950453a8dc1e922ae765b"
+    url = "https://huggingface.co/datasets/atomology/WannierDatasets/resolve/artifacts/GaAs_soc.tar.gz"
+
+[InP]
+git-tree-sha1 = "04e20b0486936c4a403731bbafe31f210c090fad"
+lazy = true
+
+    [[InP.download]]
+    sha256 = "64fbb38a9e505d7cd6cf2a6353186ff70ba61dc0202db197f90946086a50294a"
+    url = "https://huggingface.co/datasets/atomology/WannierDatasets/resolve/artifacts/InP.tar.gz"
