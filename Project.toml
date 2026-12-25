@@ -1,6 +1,6 @@
 name = "WannierIO"
 uuid = "cb1bc77f-5443-4951-af9f-05b616a3e422"
-version = "0.3.0"
+version = "0.4.0"
 authors = ["Junfeng Qiao <qiaojunfeng@outlook.com>"]
 
 [workspace]
